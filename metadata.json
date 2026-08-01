@@ -1,0 +1,6 @@
+{
+  "name": "Shadow Realm",
+  "description": "Karanlık ve gizemli 2D piksel madencilik, üretim, çevrimiçi çok oyunculu lobi ve atmosferik ambiyans sesli macera oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

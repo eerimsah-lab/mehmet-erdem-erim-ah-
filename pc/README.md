@@ -25,7 +25,7 @@ Windows'ta `pc/run_windows.bat` dosyasına çift tıklayabilirsin.
 - E: etkileşim
 - Enter: başla veya yeniden başla
 
-Amaç: üç sigortayı toplamak, çıkışa gitmek ve E tuşuna basmak. Dinleyici kördür; hareket ederken çıkardığın sese doğru gelir. Koşmak daha büyük ses çıkarır. Fener pili tüketir; karanlıkta akıl sağlığın azalır.
+Amaç: 5 katı geçmek. Her katta üç sigortayı topla, çıkışa git ve E tuşuna bas. Dinleyici kördür; hareket ederken çıkardığın sese doğru gelir. Koşmak daha büyük ses çıkarır. Fener pili tüketir; karanlıkta akıl sağlığın azalır. Mavi noktalar pil veya akıl iksiridir. Her katta canavar daha hızlı ve daha zararlıdır.
 
 ## Testler
 

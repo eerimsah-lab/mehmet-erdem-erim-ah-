@@ -55,10 +55,47 @@ class HorrorGameEngineTest(unittest.TestCase):
         self.assertEqual(99, state.sanity)
         self.assertFalse(state.flashlight_on)
 
+    def test_pickups_restore_battery_and_sanity(self):
+        engine = self.make_engine(
+            5,
+            5,
+            Position(1, 1),
+            Position(1, 3),
+            [],
+            Position(3, 3),
+            pickups=[Position(2, 1), Position(3, 1)],
+        )
+        engine.start()
+        engine.battery = 50
+        engine.sanity = 50
+        engine.move(1, 0)
+        engine.move(1, 0)
+        state = engine.snapshot()
+        self.assertEqual(80, state.battery)
+        self.assertEqual(75, state.sanity)
+        self.assertEqual([], state.pickups)
+
+    def test_higher_difficulty_monster_moves_every_tick(self):
+        engine = self.make_engine(
+            9,
+            9,
+            Position(1, 1),
+            Position(7, 1),
+            [],
+            Position(7, 7),
+            difficulty=2,
+        )
+        engine.start()
+        engine.toggle_running()
+        engine.move(1, 0)
+        engine.tick()
+        self.assertEqual(Position(6, 1), engine.snapshot().monster)
+
     def test_default_game_contains_three_fuses(self):
         state = HorrorGameEngine.create_default(42).snapshot()
         self.assertEqual(3, state.total_fuses)
         self.assertEqual(3, len(state.items))
+        self.assertEqual(2, len(state.pickups))
         self.assertEqual(Status.READY, state.status)
         for position in state.items:
             self.assertNotEqual(Tile.WALL, state.grid[position.y][position.x])
@@ -91,7 +128,7 @@ class HorrorGameEngineTest(unittest.TestCase):
             self.assertIn(item, reached)
 
     @staticmethod
-    def make_engine(width, height, player_start, monster_start, items, exit_position):
+    def make_engine(width, height, player_start, monster_start, items, exit_position, pickups=None, difficulty=1):
         grid = []
         for y in range(height):
             row = []
@@ -104,7 +141,16 @@ class HorrorGameEngineTest(unittest.TestCase):
                 else:
                     row.append(Tile.FLOOR)
             grid.append(row)
-        return HorrorGameEngine(grid, player_start, monster_start, items, exit_position, random.Random(1))
+        return HorrorGameEngine(
+            grid,
+            player_start,
+            monster_start,
+            items,
+            exit_position,
+            random.Random(1),
+            pickups,
+            difficulty,
+        )
 
 
 if __name__ == "__main__":

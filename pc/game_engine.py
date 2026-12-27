@@ -1,5 +1,5 @@
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import math
 import random
@@ -43,10 +43,11 @@ class Snapshot:
     noise_radius: int
     status: Status
     message: str
+    pickups: List[Position] = field(default_factory=list)
 
 
 class HorrorGameEngine:
-    def __init__(self, grid, player_start, monster_start, item_starts, exit_position, rng=None):
+    def __init__(self, grid, player_start, monster_start, item_starts, exit_position, rng=None, pickup_starts=None, difficulty=1):
         if not grid or not grid[0]:
             raise ValueError("Harita boş olamaz")
         self.grid = grid
@@ -59,13 +60,21 @@ class HorrorGameEngine:
         self.exit_position = exit_position
         self.item_positions = set(item_starts)
         self.total_fuses = len(self.item_positions)
+        self.pickup_types = {
+            position: "battery" if index % 2 == 0 else "sanity"
+            for index, position in enumerate(pickup_starts or [])
+        }
+        self.difficulty = difficulty
         self.rng = rng or random.Random()
         if not self._is_floor(player_start) or not self._is_floor(monster_start) or not self._is_floor(exit_position):
             raise ValueError("Başlangıç pozisyonları duvar olamaz")
         if any(not self._is_floor(position) for position in self.item_positions):
             raise ValueError("Sigortalar duvar üzerine konulamaz")
+        if any(not self._is_floor(position) for position in self.pickup_types):
+            raise ValueError("İksirler duvar üzerine konulamaz")
 
         self.collected_items = set()
+        self.collected_pickups = set()
         self.explored = set()
         self.player = player_start
         self.monster = monster_start
@@ -104,6 +113,10 @@ class HorrorGameEngine:
             noise_radius=self.noise_radius,
             status=self.status,
             message=self.message,
+            pickups=sorted(
+                [position for position in self.pickup_types if position not in self.collected_pickups],
+                key=lambda position: (position.y, position.x),
+            ),
         )
 
     def start(self):
@@ -126,6 +139,14 @@ class HorrorGameEngine:
             self.message = f"Sigorta alındı ({len(self.collected_items)}/{self.total_fuses})."
         else:
             self.message = "Koşuyorsun; Dinleyici sesini duydu." if self.running else "Sessizce ilerliyorsun."
+        if self.player in self.pickup_types and self.player not in self.collected_pickups:
+            self.collected_pickups.add(self.player)
+            if self.pickup_types[self.player] == "battery":
+                self.battery = min(100, self.battery + 30)
+                self.message += " Pil bulduk! (+30)"
+            else:
+                self.sanity = min(100, self.sanity + 25)
+                self.message += " Akıl iksiri bulduk! (+25)"
         self.last_noise = self.player
         self.noise_radius = 7 if self.running else 3
         self.noise_ticks = 8 if self.running else 4
@@ -188,11 +209,13 @@ class HorrorGameEngine:
             self.message = "Aklın karanlığa yenik düştü."
             return
 
-        if self.tick_count % 2 == 0 and self.monster_stun_ticks == 0:
+        monster_interval = 2 if self.difficulty <= 1 else 1
+        if self.tick_count % monster_interval == 0 and self.monster_stun_ticks == 0:
             self._move_monster()
 
         if self.monster_stun_ticks == 0 and self._distance(self.monster, self.player) <= 1:
-            self.health = max(0, self.health - 25)
+            damage = 25 if self.difficulty == 1 else 35 if self.difficulty == 2 else 50
+            self.health = max(0, self.health - damage)
             self.sanity = max(0, self.sanity - 5)
             self.message = "Dinleyici sana dokundu!"
             self.monster_stun_ticks = 3
@@ -282,7 +305,7 @@ class HorrorGameEngine:
                     self.explored.add(position)
 
     @classmethod
-    def create_default(cls, seed=13):
+    def create_default(cls, seed=13, difficulty=1):
         rng = random.Random(seed)
         width, height = 25, 17
         grid = [[Tile.WALL for _ in range(width)] for _ in range(height)]
@@ -332,4 +355,12 @@ class HorrorGameEngine:
         items = [rng.choice(options) for options in room_options[:3]]
         monster_options = [Position(20, 3), Position(4, 13), Position(20, 13), Position(4, 3)]
         monster_start = rng.choice(monster_options)
-        return cls(grid, player_start, monster_start, items, exit_position, rng)
+        reserved = set(items) | {exit_position, player_start, monster_start}
+        candidates = [
+            Position(x, y)
+            for y in range(height)
+            for x in range(width)
+            if grid[y][x] != Tile.WALL and Position(x, y) not in reserved
+        ]
+        pickups = rng.sample(candidates, min(2, len(candidates)))
+        return cls(grid, player_start, monster_start, items, exit_position, rng, pickups, difficulty)

@@ -34,7 +34,9 @@ class HorrorGameApp:
         self.root.geometry("1100x700")
         self.root.minsize(900, 600)
         self.root.configure(bg=BACKGROUND)
-        self.engine = HorrorGameEngine.create_default()
+        self.floor = 1
+        self.max_floors = 5
+        self.engine = HorrorGameEngine.create_default(difficulty=self.floor)
         self.after_id = None
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.bind("<Key>", self.on_key)
@@ -61,7 +63,7 @@ class HorrorGameApp:
         ).pack(pady=6)
         tk.Label(
             frame,
-            text="Üç sigorta topla. Fener pilini koru. Çıkışa ulaş.",
+            text="5 katı geç. Her katta üç sigorta topla; pil ve iksir ara.",
             font=("Arial", 14),
             fg=MUTED,
             bg=BACKGROUND,
@@ -101,6 +103,7 @@ class HorrorGameApp:
             ("sanity", "AKIL", PURPLE),
             ("battery", "PİL", YELLOW),
             ("fuses", "SİGORTA", GREEN),
+            ("floor", "KAT", CYAN),
             ("mode", "MOD", CYAN),
         ]:
             cell = tk.Frame(hud, bg=PANEL)
@@ -162,6 +165,9 @@ class HorrorGameApp:
         self.engine.tick()
         if self.engine.health < previous_health:
             self.play_sound(100)
+        if self.engine.status == Status.ESCAPED and self.floor < self.max_floors:
+            self.show_floor_clear()
+            return
         if self.engine.status in (Status.GAME_OVER, Status.ESCAPED):
             self.show_end()
             return
@@ -174,6 +180,7 @@ class HorrorGameApp:
         self.hud_labels["sanity"].config(text=str(state.sanity))
         self.hud_labels["battery"].config(text=str(state.battery))
         self.hud_labels["fuses"].config(text=f"{state.fuses}/{state.total_fuses}")
+        self.hud_labels["floor"].config(text=f"{self.floor}/{self.max_floors}")
         self.hud_labels["mode"].config(text="KOŞU" if state.running else "SESSİZ")
         self.message_label.config(text=state.message)
         self.flashlight_button.config(text="FENERİ KAPAT" if state.flashlight_on else "FENERİ AÇ")
@@ -270,6 +277,28 @@ class HorrorGameApp:
                     outline="",
                 )
 
+        for pickup in state.pickups:
+            if pickup in state.explored:
+                pickup_center = center(pickup)
+                radius = tile_size * 0.16
+                self.canvas.create_oval(
+                    pickup_center[0] - radius,
+                    pickup_center[1] - radius,
+                    pickup_center[0] + radius,
+                    pickup_center[1] + radius,
+                    fill=CYAN,
+                    outline="",
+                )
+                inner_radius = tile_size * 0.07
+                self.canvas.create_oval(
+                    pickup_center[0] - inner_radius,
+                    pickup_center[1] - inner_radius,
+                    pickup_center[0] + inner_radius,
+                    pickup_center[1] + inner_radius,
+                    fill=TEXT,
+                    outline="",
+                )
+
         monster_distance = math.hypot(state.monster.x - state.player.x, state.monster.y - state.player.y)
         if monster_distance <= visible_radius or monster_distance <= 2:
             monster_center = center(state.monster)
@@ -339,9 +368,52 @@ class HorrorGameApp:
         self.engine.interact()
         if self.engine.status == Status.ESCAPED:
             self.play_sound(880)
-            self.show_end()
+            if self.floor < self.max_floors:
+                self.show_floor_clear()
+            else:
+                self.show_end()
         else:
             self.render()
+
+    def show_floor_clear(self):
+        self.clear()
+        frame = tk.Frame(self.root, bg=BACKGROUND)
+        frame.pack(expand=True, fill="both")
+        tk.Label(
+            frame,
+            text=f"{self.floor}. KAT GEÇİLDİ",
+            font=("Arial", 34, "bold"),
+            fg=GREEN,
+            bg=BACKGROUND,
+        ).pack(pady=(100, 20))
+        tk.Label(
+            frame,
+            text="Sonraki kat daha tehlikeli. Pil ve iksirlerini topla.",
+            font=("Arial", 16),
+            fg=TEXT,
+            bg=BACKGROUND,
+        ).pack(pady=10)
+        tk.Button(
+            frame,
+            text="SONRAKİ KAT",
+            command=self.next_floor,
+            bg=BUTTON,
+            fg=TEXT,
+            activebackground="#3A3A46",
+            activeforeground=TEXT,
+            relief="flat",
+            font=("Arial", 14, "bold"),
+            width=18,
+        ).pack(pady=20)
+
+    def next_floor(self):
+        self.floor += 1
+        self.engine = HorrorGameEngine.create_default(
+            random.randint(0, 2**31 - 1),
+            difficulty=self.floor,
+        )
+        self.engine.start()
+        self.show_game()
 
     def show_end(self):
         self.clear()
@@ -350,7 +422,7 @@ class HorrorGameApp:
         frame.pack(expand=True, fill="both")
         tk.Label(
             frame,
-            text="KAÇTIIN" if escaped else "OYUN BİTTİ",
+            text="TÜM KATLARI KAÇTIIN" if escaped else "OYUN BİTTİ",
             font=("Arial", 34, "bold"),
             fg=GREEN if escaped else RED,
             bg=BACKGROUND,
@@ -370,7 +442,11 @@ class HorrorGameApp:
         ).pack(pady=20)
 
     def restart(self):
-        self.engine = HorrorGameEngine.create_default(random.randint(0, 2**31 - 1))
+        self.floor = 1
+        self.engine = HorrorGameEngine.create_default(
+            random.randint(0, 2**31 - 1),
+            difficulty=self.floor,
+        )
         self.engine.start()
         self.show_game()
 
@@ -393,8 +469,13 @@ class HorrorGameApp:
         elif key == "Return":
             if self.engine.status == Status.READY:
                 self.start_game()
-            elif self.engine.status in (Status.GAME_OVER, Status.ESCAPED):
+            elif self.engine.status == Status.GAME_OVER:
                 self.restart()
+            elif self.engine.status == Status.ESCAPED:
+                if self.floor < self.max_floors:
+                    self.next_floor()
+                else:
+                    self.restart()
 
     def play_sound(self, frequency):
         if winsound is not None:
